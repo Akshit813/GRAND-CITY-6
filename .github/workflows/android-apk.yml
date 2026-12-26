@@ -36,7 +36,7 @@ jobs:
           if [ ! -f package.json ]; then
             ZIP=$(find . -maxdepth 1 -name 'GRAND_CITY_6_PHASE_2_PHOTOREALISTIC.zip' -print -quit)
             if [ -z "$ZIP" ]; then
-              echo "Phase 2 ZIP not found in repository root."
+              echo "Phase 2 ZIP not found."
               exit 1
             fi
             mkdir -p /tmp/gc6-source
@@ -51,9 +51,7 @@ jobs:
           test -f capacitor.config.json
           test -f src/main.js
           test -d public/map-packs/states
-          STATE_COUNT=$(find public/map-packs/states -maxdepth 1 -name 'state-*.json' | wc -l)
-          test "$STATE_COUNT" -eq 36
-          echo "Verified $STATE_COUNT map packs."
+          test "$(find public/map-packs/states -maxdepth 1 -name 'state-*.json' | wc -l)" -eq 36
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
@@ -68,24 +66,38 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
+
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          content = path.read_text()
+
+          pattern = r'(<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*)(/?>)'
+          match = re.search(pattern, content, re.DOTALL)
+
+          if not match:
+              raise SystemExit("MainActivity not found in AndroidManifest.xml")
+
+          activity = match.group(1)
+          if re.search(r'android:screenOrientation="[^"]*"', activity):
+              activity = re.sub(
+                  r'android:screenOrientation="[^"]*"',
+                  'android:screenOrientation="landscape"',
+                  activity
+              )
+          else:
+              activity += ' android:screenOrientation="landscape"'
+
+          content = content[:match.start(1)] + activity + match.group(2) + content[match.end():]
+          path.write_text(content)
+          print("Landscape orientation configured without rewriting XML namespaces.")
+          PY
+
+      - name: Verify Android manifest XML
+        run: |
+          python3 - <<'PY'
           import xml.etree.ElementTree as ET
-
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          tree = ET.parse(manifest)
-          root = tree.getroot()
-          ns = "{http://schemas.android.com/apk/res/android}"
-
-          activity = None
-          for item in root.iter("activity"):
-              if item.get(ns + "name", "").endswith("MainActivity"):
-                  activity = item
-                  break
-
-          if activity is None:
-              raise SystemExit("MainActivity not found")
-
-          activity.set(ns + "screenOrientation", "landscape")
-          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          ET.parse("android/app/src/main/AndroidManifest.xml")
+          print("Android manifest XML is valid.")
           PY
 
       - name: Sync Android project
