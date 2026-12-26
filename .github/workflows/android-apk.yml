@@ -7,10 +7,14 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    name: Build GRAND CITY 6
+    name: Build GRAND CITY 6 APK
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -27,40 +31,61 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Extract game ZIP
-        run: |
-          unzip -o GRAND_CITY_6_MULTIMODAL_TRAVEL.zip -d .
-          echo "Extraction complete!"
-          ls -la
-
-      - name: Verify game files
+      - name: Verify project source
         run: |
           test -f package.json
           test -f index.html
           test -f capacitor.config.json
           test -f src/main.js
-          test -f src/style.css
-          echo "All game files found!"
+          test -d public/map-packs/states
+          STATE_COUNT=$(find public/map-packs/states -maxdepth 1 -name 'state-*.json' | wc -l)
+          test "$STATE_COUNT" -eq 36
+          echo "Verified $STATE_COUNT state/UT map packs."
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
 
-      - name: Build game
+      - name: Build web game
         run: npm run build
 
-      - name: Initialize Android
+      - name: Add Android platform
         run: npx cap add android
 
-      - name: Sync Android
+      - name: Set Android landscape orientation
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+          android_ns = "{http://schemas.android.com/apk/res/android}"
+
+          activity = None
+          for item in root.iter("activity"):
+              if item.get(android_ns + "name", "").endswith("MainActivity"):
+                  activity = item
+                  break
+
+          if activity is None:
+              raise SystemExit("Could not find MainActivity")
+
+          activity.set(android_ns + "screenOrientation", "landscape")
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          print("Landscape orientation configured.")
+          PY
+
+      - name: Sync Capacitor Android project
         run: npx cap sync android
 
-      - name: Build APK
+      - name: Build debug APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: GRAND-CITY-6-APK
