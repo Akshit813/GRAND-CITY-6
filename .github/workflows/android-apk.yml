@@ -31,6 +31,19 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Extract Phase 2 game source if needed
+        run: |
+          if [ ! -f package.json ]; then
+            ZIP=$(find . -maxdepth 1 -name 'GRAND_CITY_6_PHASE_2_PHOTOREALISTIC.zip' -print -quit)
+            if [ -z "$ZIP" ]; then
+              echo "Phase 2 ZIP not found in repository root."
+              exit 1
+            fi
+            mkdir -p /tmp/gc6-source
+            unzip -q "$ZIP" -d /tmp/gc6-source
+            cp -a /tmp/gc6-source/GRAND_CITY_6/. .
+          fi
+
       - name: Verify project source
         run: |
           test -f package.json
@@ -40,7 +53,7 @@ jobs:
           test -d public/map-packs/states
           STATE_COUNT=$(find public/map-packs/states -maxdepth 1 -name 'state-*.json' | wc -l)
           test "$STATE_COUNT" -eq 36
-          echo "Verified $STATE_COUNT state/UT map packs."
+          echo "Verified $STATE_COUNT map packs."
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
@@ -60,23 +73,22 @@ jobs:
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           tree = ET.parse(manifest)
           root = tree.getroot()
-          android_ns = "{http://schemas.android.com/apk/res/android}"
+          ns = "{http://schemas.android.com/apk/res/android}"
 
           activity = None
           for item in root.iter("activity"):
-              if item.get(android_ns + "name", "").endswith("MainActivity"):
+              if item.get(ns + "name", "").endswith("MainActivity"):
                   activity = item
                   break
 
           if activity is None:
-              raise SystemExit("Could not find MainActivity")
+              raise SystemExit("MainActivity not found")
 
-          activity.set(android_ns + "screenOrientation", "landscape")
+          activity.set(ns + "screenOrientation", "landscape")
           tree.write(manifest, encoding="utf-8", xml_declaration=True)
-          print("Landscape orientation configured.")
           PY
 
-      - name: Sync Capacitor Android project
+      - name: Sync Android project
         run: npx cap sync android
 
       - name: Build debug APK
@@ -85,7 +97,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: GRAND-CITY-6-APK
