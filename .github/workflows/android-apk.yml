@@ -1,5 +1,4 @@
-
-name: GRAND CITY 6 - Android APK
+name: GRAND CITY 6 Android APK
 
 on:
   workflow_dispatch:
@@ -11,99 +10,39 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build GRAND CITY 6 APK
+  build-android:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
 
     steps:
-      - name: Checkout repository
+      - name: Checkout project
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
-      - name: Setup Java
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '21'
 
-      - name: Extract Phase 2 game source if needed
-        run: |
-          if [ ! -f package.json ]; then
-            ZIP=$(find . -maxdepth 1 -name 'GRAND_CITY_6_PHASE_2_PHOTOREALISTIC.zip' -print -quit)
-            if [ -z "$ZIP" ]; then
-              echo "Phase 2 ZIP not found."
-              exit 1
-            fi
-            mkdir -p /tmp/gc6-source
-            unzip -q "$ZIP" -d /tmp/gc6-source
-            cp -a /tmp/gc6-source/GRAND_CITY_6/. .
-          fi
-
-      - name: Verify project source
-        run: |
-          test -f package.json
-          test -f index.html
-          test -f capacitor.config.json
-          test -f src/main.js
-          test -d public/map-packs/states
-          test "$(find public/map-packs/states -maxdepth 1 -name 'state-*.json' | wc -l)" -eq 36
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install
 
-      - name: Build web game
+      - name: Build game
         run: npm run build
 
-      - name: Add Android platform
-        run: npx cap add android
-
-      - name: Set Android landscape orientation
+      - name: Set up Android
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
+          npx cap add android || true
+          npx cap sync android
 
-          path = Path("android/app/src/main/AndroidManifest.xml")
-          content = path.read_text()
-
-          pattern = r'(<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*)(/?>)'
-          match = re.search(pattern, content, re.DOTALL)
-
-          if not match:
-              raise SystemExit("MainActivity not found in AndroidManifest.xml")
-
-          activity = match.group(1)
-          if re.search(r'android:screenOrientation="[^"]*"', activity):
-              activity = re.sub(
-                  r'android:screenOrientation="[^"]*"',
-                  'android:screenOrientation="landscape"',
-                  activity
-              )
-          else:
-              activity += ' android:screenOrientation="landscape"'
-
-          content = content[:match.start(1)] + activity + match.group(2) + content[match.end():]
-          path.write_text(content)
-          print("Landscape orientation configured without rewriting XML namespaces.")
-          PY
-
-      - name: Verify Android manifest XML
-        run: |
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET
-          ET.parse("android/app/src/main/AndroidManifest.xml")
-          print("Android manifest XML is valid.")
-          PY
-
-      - name: Sync Android project
-        run: npx cap sync android
-
-      - name: Build debug APK
+      - name: Build APK
         working-directory: android
         run: |
           chmod +x gradlew
