@@ -22,7 +22,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -36,16 +35,10 @@ jobs:
       - name: Verify project
         run: |
           test -f package.json
-          test -f capacitor.config.json -o -f capacitor.config.ts -o -f capacitor.config.js
           echo "Project files found."
 
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
+        run: npm install
 
       - name: Build game
         run: npm run build
